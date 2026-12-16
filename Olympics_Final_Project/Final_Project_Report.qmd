@@ -1,0 +1,162 @@
+---
+title: "Do Richer Countries Win More Olympic Medals?"
+author: "Carlos Calle, Student ID: 971402697"
+format:
+  pdf:
+    toc: false
+    number-sections: false
+execute:
+  echo: false
+  message: false
+  warning: false
+---
+
+```{r}
+#| include: false
+source("Final_Project_Code.R")
+library(knitr)
+access_date <- sub("Accessed: ", "", readLines("data/ACCESS_DATE.txt")[1])
+```
+
+## Question and data
+
+**Question:** At the Paris 2024 Olympics, did countries with larger economies win more medals?
+
+<!-- why it matters, what was expected, which countries/variables/years -->
+
+I was interested in this topic because I always see countries like the United States and China near the top of the Olympic medal table, and I wondered if having more money gives countries an advantage in sports. I expected to find that richer countries win more medals, but I also wanted to see how much population plays a role.
+
+To answer this, I used total medals from the Paris 2024 medal table and GDP and population from the World Bank for 2023, for 87 countries that won at least one medal.
+
+### Data sources
+
+| Dataset | Publisher | What I used |
+|---|---|---|
+| 2024 Summer Olympics medal table [1] | Wikipedia | country, gold, silver, bronze, total |
+| GDP, current US$, 2023 [2] | World Bank | country name, ISO3 code, GDP |
+| Population, total, 2023 [3] | World Bank | ISO3 code, population |
+
+Each row in my final data is one country. Medals are counts, GDP is in US dollars (shown in billions in my tables), and population is the number of people (shown in millions). The raw files are saved in the data folder and were downloaded with data/00_download_data.R.
+
+## Data wrangling
+
+```{r}
+kable(data_checks, caption = "Record counts at each cleaning step.")
+```
+
+I removed the totals row at the bottom of the medal table and the footnote symbols next to some country names (like France\* for the host country). I also removed the Refugee Olympic Team and Individual Neutral Athletes because they are not countries and have no GDP data. I checked that gold, silver, and bronze added up to the total for every country and that no country appeared twice. Some country names were different in the two sources, for example "Great Britain" in the medal table and "United Kingdom" in the World Bank data, so I made a lookup table (data/country_name_lookup.csv) to match 14 names. After joining, Chinese Taipei had no World Bank entry, and Cuba and North Korea had no 2023 GDP, so these three were removed, leaving 87 countries.
+
+```{r}
+#| echo: true
+#| eval: false
+countries <- medals |>
+  inner_join(gdp, by = "wb_name") |>
+  left_join(pop, by = "iso3")
+```
+
+The medal table and GDP data are joined by country name (after fixing names with the lookup table). GDP and population are joined by the World Bank's three-letter country code (ISO3).
+
+## Exploratory analysis
+
+```{r}
+kable(summary_table, digits = 1, caption = "Summary of the countries in the analysis.")
+```
+
+```{r}
+#| fig-cap: "Distribution of medals and GDP."
+#| fig-height: 2.4
+p_hist
+```
+
+
+```{r}
+#| fig-cap: "Same variables on a log scale."
+#| fig-height: 2.4
+p_hist_log
+```
+
+In Figure 1, most countries are bunched near zero for both medals and GDP, with a few very large countries like the US and China far to the right. On a log scale (Figure 2) the values are much more spread out, so I used log scales for the plots and the model.
+
+```{r}
+#| fig-cap: "Total medals vs. GDP (both on log scales). Each dot is one country."
+#| fig-height: 3.2
+p_scatter
+```
+
+The dots go from the bottom left to the top right, so richer countries tend to win more medals. The pattern looks roughly like a straight line on the log scale, which supports using a linear model on the logs.
+
+
+```{r}
+#| fig-cap: "Total medals vs. population (both on log scales)."
+#| fig-height: 3.2
+p_pop
+```
+
+<!-- compare with the GDP plot -->
+
+The population plot also goes upward, but the dots are more spread out than in the GDP plot. For example, India has a huge population but won only 6 medals.
+
+## Modeling
+
+```{r}
+#| echo: true
+#| eval: false
+model_gdp <- lm(log_medals ~ log_gdp, data = olympics)
+```
+
+
+```{r}
+kable(gdp_coefs, digits = 3, align = "r", caption = "Model with GDP only.")
+kable(r2_table, digits = 3, caption = "R-squared for the three models.")
+```
+
+```{r}
+#| fig-cap: "Fitted line from the GDP model."
+#| fig-height: 3.2
+p_fit
+```
+
+<!-- slope, CI, R-squared; GDP vs population -->
+
+The slope is 0.41 (95% CI 0.32 to 0.51), so a country with 10 times the GDP wins about 2.6 times as many medals. GDP explains about 48% of the variation in medals (R-squared = 0.48), compared with 23% for population, and adding population to GDP barely improves the model (0.49).
+
+### Model check
+
+```{r}
+#| layout-ncol: 2
+#| fig-width: 3.3
+#| fig-height: 2.5
+#| fig-cap: "Model checks for the GDP model."
+#| fig-subcap:
+#|   - "Residuals vs. fitted values"
+#|   - "Normal Q-Q plot of residuals"
+p_resid
+p_qq
+```
+
+<!-- any pattern in residuals? do the Q-Q points follow the line? -->
+
+The residuals are scattered above and below zero with no curve or funnel shape, and the Q-Q plot mostly follows the line, with a small bend at the top end. A few countries have large negative residuals, but overall the straight-line model looks OK for this data.
+
+### Countries that beat (or missed) expectations
+
+```{r}
+kable(top_over, digits = 1, col.names = c("Country", "Medals", "GDP ($bn)", "Expected"),
+      caption = "Won the most medals compared to the model.")
+kable(top_under, digits = 1, col.names = c("Country", "Medals", "GDP ($bn)", "Expected"),
+      caption = "Won the fewest medals compared to the model.")
+```
+
+## Conclusion
+
+Richer countries won more medals at Paris 2024. A country with 10 times the GDP won about 2.6 times as many medals. Population mattered much less than GDP, so the advantage seems to come from money rather than size. In countries with large economies, sports are also a big market, which may mean more funding for training and athletes.
+
+One limitation is that only countries that won at least one medal are in my data. The countries with zero medals are missing, and most of them are poorer, so the connection between GDP and medals is probably even stronger than my model shows. Another limitation is that GDP doesn't tell the whole story because a country's sports culture, government funding, and investment in specific sports can also affect how many medals it wins.
+
+## References
+
+[1] Wikipedia. "2024 Summer Olympics medal table." https://en.wikipedia.org/wiki/2024_Summer_Olympics_medal_table. Accessed `r access_date`.
+
+[2] World Bank. "GDP (current US$)," indicator NY.GDP.MKTP.CD. https://data.worldbank.org/indicator/NY.GDP.MKTP.CD. Accessed `r access_date`.
+
+[3] World Bank. "Population, total," indicator SP.POP.TOTL. https://data.worldbank.org/indicator/SP.POP.TOTL. Accessed `r access_date`.
